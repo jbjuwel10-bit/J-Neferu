@@ -151,11 +151,23 @@ app.post("/telegram/webhook", async (req, res) => {
       { role: "user", parts: [{ text: incoming }] }
     ];
 
-    const result = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents,
-      config: { systemInstruction: SYSTEM_INSTRUCTION }
-    });
+    let result;
+    try {
+      result = await ai.models.generateContent({
+        model: GEMINI_MODEL,
+        contents,
+        config: { systemInstruction: SYSTEM_INSTRUCTION }
+      });
+    } catch (primaryError) {
+      console.error(`Gemini model ${GEMINI_MODEL} failed:`, primaryError?.status || "", primaryError?.message || primaryError);
+      // Fall back to the lighter model in case the main one is unavailable
+      // for this API key or its free quota is exhausted.
+      result = await ai.models.generateContent({
+        model: "gemini-3.5-flash-lite",
+        contents,
+        config: { systemInstruction: SYSTEM_INSTRUCTION }
+      });
+    }
 
     const answer = result.text?.trim() || "দুঃখিত, এবার উত্তর তৈরি করতে পারলাম না। আবার চেষ্টা করবে?";
     const updated = [
