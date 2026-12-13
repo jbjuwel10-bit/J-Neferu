@@ -1,11 +1,1 @@
-{
-  "name": "j-neferu-gemini-telegram",
-  "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "scripts": { "start": "node server.js" },
-  "dependencies": {
-    "@google/genai": "^1.30.0",
-    "express": "^5.1.0"
-  }
-}
+{"dependencies":{"@google/genai":"^3.9.0","express":"^5.3.0"},"engines":{"node":">=22"},"name":"j-neferu-gemini-telegram","private":true,"scripts":{"start":"node server.js"},"type":"module","version":"1.1.0"}

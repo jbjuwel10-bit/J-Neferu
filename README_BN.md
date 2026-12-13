@@ -9,8 +9,14 @@
 - এই সংস্করণ শুধু Telegram bot-এর জন্য; WhatsApp বা Messenger এখনো যুক্ত নয়।
 - এটি পরীক্ষামূলক; ২৪/৭ নিরবচ্ছিন্ন চলার নিশ্চয়তা নেই।
 
+## শুধু মালিকের জন্য লক করা
+- বটে `/myid` পাঠালে তোমার Telegram ID জানা যাবে।
+- সেই সংখ্যাটা hosting-এর Environment Variables-এ `OWNER_TELEGRAM_ID` হিসেবে বসালে বট শুধু তোমার সঙ্গেই কথা বলবে; অন্য কেউ মেসেজ দিলে ভদ্রভাবে ফিরিয়ে দেবে।
+- `OWNER_TELEGRAM_ID` খালি থাকলে যে কেউ বটটা খুঁজে পেলেই ব্যবহার করতে পারবে, তাই লকটা বসিয়ে নেওয়াই ভালো।
+- `/reset` পাঠালে চলতি কথোপকথনের সাময়িক প্রসঙ্গ মুছে যাবে।
+
 ## Hosting-এ লাগবে
-- Node.js 20+
+- Node.js 22+
 - Build command: `npm install`
 - Start command: `npm start`
 - Environment Variables: `.env.example`-এর মানগুলো hosting dashboard-এ আলাদাভাবে যোগ করবে।

@@ -8,7 +8,8 @@ const {
   TELEGRAM_BOT_TOKEN,
   TELEGRAM_WEBHOOK_SECRET,
   GEMINI_API_KEY,
-  GEMINI_MODEL = "gemini-3.6-flash",
+  GEMINI_MODEL = "gemini-3.8-flash",
+  OWNER_TELEGRAM_ID = "",
   PORT = 3000
 } = process.env;
 
@@ -17,9 +18,23 @@ if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_WEBHOOK_SECRET || !GEMINI_API_KEY) {
   process.exit(1);
 }
 
+const ownerId = OWNER_TELEGRAM_ID.trim();
+if (!ownerId) {
+  console.warn("OWNER_TELEGRAM_ID is not set: anyone who finds this bot can use it. Send /myid to the bot, then set OWNER_TELEGRAM_ID in the hosting environment variables to lock it to the owner.");
+}
+
 const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 const recent = new Map();
 const MAX_HISTORY_MESSAGES = 12;
+const MAX_TRACKED_CHATS = 100;
+
+function remember(chatId, messages) {
+  recent.delete(chatId);
+  recent.set(chatId, messages);
+  while (recent.size > MAX_TRACKED_CHATS) {
+    recent.delete(recent.keys().next().value);
+  }
+}
 
 const SYSTEM_INSTRUCTION = `তোমার নাম J'Neferu (J` + "`" + `Neferu)। তুমি মালিকের ব্যক্তিগত AI সহকারী।
 
@@ -71,6 +86,15 @@ async function reply(chatId, text) {
   }
 }
 
+// Command replies must never crash the server if Telegram is unreachable.
+async function safeReply(chatId, text) {
+  try {
+    await reply(chatId, text);
+  } catch (error) {
+    console.error("Telegram reply failed:", error?.message || error);
+  }
+}
+
 app.post("/telegram/webhook", async (req, res) => {
   if (req.get("x-telegram-bot-api-secret-token") !== TELEGRAM_WEBHOOK_SECRET) {
     return res.sendStatus(401);
@@ -83,13 +107,31 @@ app.post("/telegram/webhook", async (req, res) => {
   const chatId = String(msg.chat.id);
   const incoming = msg.text.trim();
 
+  // Anyone may ask for their own ID; the owner uses it to set OWNER_TELEGRAM_ID.
+  if (incoming === "/myid") {
+    await safeReply(msg.chat.id, `তোমার Telegram ID: ${msg.from?.id ?? "জানা যায়নি"}`);
+    return;
+  }
+
+  // Owner-only lock: when OWNER_TELEGRAM_ID is set, only the owner can chat.
+  if (ownerId && String(msg.from?.id ?? "") !== ownerId) {
+    await safeReply(msg.chat.id, "দুঃখিত, আমি মালিকের ব্যক্তিগত AI সহকারী। অন্য কারও সঙ্গে কথা বলার অনুমতি আমার নেই।");
+    return;
+  }
+
+  if (incoming === "/reset") {
+    recent.delete(chatId);
+    await safeReply(msg.chat.id, "ঠিক আছে, এই কথোপকথনের সাময়িক প্রসঙ্গ মুছে দিলাম। নতুন করে শুরু করা যাক।");
+    return;
+  }
+
   if (incoming === "/start" || incoming.startsWith("/start ")) {
-    await reply(msg.chat.id, "হ্যালো! আমি J'Neferu। 😊 আমি বর্তমানে Telegram bot-এর মাধ্যমে তোমার সঙ্গে কথা বলতে পারি। কীভাবে সাহায্য করতে পারি?");
+    await safeReply(msg.chat.id, "হ্যালো! আমি J'Neferu। 😊 আমি বর্তমানে Telegram bot-এর মাধ্যমে তোমার সঙ্গে কথা বলতে পারি। কীভাবে সাহায্য করতে পারি?");
     return;
   }
 
   if (incoming === "/status") {
-    await reply(msg.chat.id,
+    await safeReply(msg.chat.id,
       "J'Neferu-এর বর্তমান সংযোগের অবস্থা:\n\n" +
       "✅ Telegram: এই bot-এর মাধ্যমে সংযুক্ত।\n" +
       "⏳ WhatsApp: এখনো সংযুক্ত নয়।\n" +
@@ -120,11 +162,15 @@ app.post("/telegram/webhook", async (req, res) => {
       ...contents,
       { role: "model", parts: [{ text: answer }] }
     ].slice(-MAX_HISTORY_MESSAGES);
-    recent.set(chatId, updated);
+    remember(chatId, updated);
     await reply(msg.chat.id, answer);
   } catch (error) {
     console.error("Message processing failed:", error?.message || error);
-    await reply(msg.chat.id, "দুঃখিত, এই মুহূর্তে উত্তর তৈরি করতে সমস্যা হচ্ছে। একটু পরে আবার চেষ্টা করো।");
+    try {
+      await reply(msg.chat.id, "দুঃখিত, এই মুহূর্তে উত্তর তৈরি করতে সমস্যা হচ্ছে। একটু পরে আবার চেষ্টা করো।");
+    } catch {
+      // Telegram is unreachable too; nothing more we can do for this message.
+    }
   }
 });
 
